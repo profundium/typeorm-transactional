@@ -1,3 +1,7 @@
+# 1.0.0
+
+- Breaking: remove `cls-hooked`, the `StorageDriver` export, and the `storageDriver` initialization option. Transaction context now always uses Node.js `AsyncLocalStorage`.
+
 # 0.2.0
 
 - Feature: add support for using `DataSource` and `EntityManager` with transactional [#2](https://github.com/Aliheym/typeorm-transactional/issues/2)

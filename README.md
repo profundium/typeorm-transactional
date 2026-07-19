@@ -4,9 +4,9 @@
 
 ## Maintained continuation
 
-This package is maintained at [profundium/typeorm-transactional](https://github.com/profundium/typeorm-transactional). It continues [Aliheym/typeorm-transactional](https://github.com/Aliheym/typeorm-transactional), itself a fork of [odavid/typeorm-transactional-cls-hooked](https://github.com/odavid/typeorm-transactional-cls-hooked).
+This package is maintained at [profundium/typeorm-transactional](https://github.com/profundium/typeorm-transactional). It continues [Aliheym/typeorm-transactional](https://github.com/Aliheym/typeorm-transactional).
 
-A `Transactional` Method Decorator for [typeorm](http://typeorm.io/) that uses [ALS](https://nodejs.org/api/async_context.html#class-asynclocalstorage) or [cls-hooked](https://www.npmjs.com/package/cls-hooked) to handle and propagate transactions between different repositories and service methods.
+A `Transactional` Method Decorator for [typeorm](http://typeorm.io/) that uses [AsyncLocalStorage](https://nodejs.org/api/async_context.html#class-asynclocalstorage) to propagate transactions between repositories and service methods.
 
 See [Changelog](#CHANGELOG.md)
 
@@ -25,7 +25,6 @@ See [Changelog](#CHANGELOG.md)
   - [API](#api)
     - [Library Options](#library-options)
     - [Transaction Options](#transaction-options)
-    - [Storage Driver](#storage-driver)
     - [initializeTransactionalContext(options): void](#initializetransactionalcontextoptions-void)
     - [addTransactionalDataSource(input): DataSource](#addtransactionaldatasourceinput-datasource)
     - [runInTransaction(fn: Callback, options?: Options): Promise\<...\>](#runintransactionfn-callback-options-options-promise)
@@ -58,16 +57,16 @@ yarn add typeorm reflect-metadata
 
 This library supports TypeORM `0.3.x` and `1.x`.
 
-TypeORM `1.x` requires Node.js `^20.19.0 || ^22.13.0 || >=24.11.0`; this requirement comes from TypeORM and does not change this library's own Node.js engine range. NestJS applications using TypeORM `1.x` also need `@nestjs/typeorm >=11.0.1`.
+This library requires Node.js `>=24.11.0` and uses the built-in `AsyncLocalStorage`. Development and CI are pinned to Node.js `v24.18.0`. NestJS applications using TypeORM `1.x` also need `@nestjs/typeorm >=11.0.1`.
 
 ## Initialization
 
 In order to use it, you will first need to initialize the transactional context before your application is started
 
 ```typescript
-import { initializeTransactionalContext, StorageDriver } from '@profundium/typeorm-transactional';
+import { initializeTransactionalContext } from '@profundium/typeorm-transactional';
 
-initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
+initializeTransactionalContext();
 ...
 app = express()
 ...
@@ -86,7 +85,7 @@ To be able to use TypeORM entities in transactions, you must first add a DataSou
 
 ```typescript
 import { DataSource } from 'typeorm';
-import { initializeTransactionalContext, addTransactionalDataSource, StorageDriver } from '@profundium/typeorm-transactional';
+import { initializeTransactionalContext, addTransactionalDataSource } from '@profundium/typeorm-transactional';
 ...
 const dataSource = new DataSource({
 	  type: 'postgres',
@@ -97,7 +96,7 @@ const dataSource = new DataSource({
 });
 ...
 
-initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
+initializeTransactionalContext();
 addTransactionalDataSource(dataSource);
 
 ...
@@ -109,12 +108,12 @@ Example for `Nest.js`:
 // main.ts
 
 import { NestFactory } from '@nestjs/core';
-import { initializeTransactionalContext, StorageDriver } from '@profundium/typeorm-transactional';
+import { initializeTransactionalContext } from '@profundium/typeorm-transactional';
 
 import { AppModule } from './app';
 
 const bootstrap = async () => {
-  initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
+  initializeTransactionalContext();
 
   const app = await NestFactory.create(AppModule, {
     abortOnError: true,
@@ -166,7 +165,7 @@ import { addTransactionalDataSource } from '@profundium/typeorm-transactional';
 class AppModule {}
 ```
 
-Unlike `typeorm-transactional-cls-hooked`, you do not need to use `BaseRepository`or otherwise define repositories.
+You do not need to use a custom base repository or otherwise redefine repositories.
 
 You can also use this library with custom TypeORM repositories. You can read more about them [here](https://stackoverflow.com/a/72887316/19150323) and [here](https://orkhan.gitbook.io/typeorm/docs/custom-repository).
 
@@ -307,11 +306,9 @@ Repositories, services, etc. can be mocked as usual.
 
 ```typescript
 {
-  storageDriver?: StorageDriver,
   maxHookHandlers?: number
 }
 ```
-- `storageDriver` - Determines which [underlying mechanism](#storage-driver) (like Async Local Storage or cls-hooked) the library should use for handling and propagating transactions. By default, it's `StorageDriver.CLS_HOOKED`.
 - `maxHookHandlers` - Controls how many hooks (`commit`, `rollback`, `complete`) can be used simultaneously. If you exceed the number of hooks of same type, you get a warning. This is a useful to find possible memory leaks. You can set this options to `0` or `Infinity` to indicate an unlimited number of listeners. By default, it's `10`.
 
 ### Transaction Options
@@ -327,24 +324,6 @@ Repositories, services, etc. can be mocked as usual.
 - `connectionName`-  DataSource name to use for this transactional context  ([the data sources](#data-sources))
 - `isolationLevel`- isolation level for transactional context ([isolation levels](#isolation-levels) )
 - `propagation`-  propagation behaviors for nest transactional contexts ([propagation behaviors](#transaction-propagation))
-
-### Storage Driver
-
-Option that determines which underlying mechanism the library should use for handling and propagating transactions.
-
-The possible variants:
-
-- `AUTO` - Automatically selects the appropriate storage mechanism based on the Node.js version, using `AsyncLocalStorage` for Node.js versions 16 and above, and defaulting to `cls-hooked` for earlier versions.
-- `CLS_HOOKED` - Utilizes the `cls-hooked` package to provide context storage, supporting both legacy Node.js versions with AsyncWrap for versions below 8.2.1, and using `async_hooks` for later versions.
-- `ASYNC_LOCAL_STORAGE` - Uses the built-in `AsyncLocalStorage` feature, available from Node.js version 16 onwards,
-
-> ⚠️ **WARNING:**  Currently, we use `CLS_HOOKED` by default for backward compatibility. However, in the next major release, this default will be switched to `AUTO`.
-
-```typescript
-import { StorageDriver } from '@profundium/typeorm-transactional'
-
-initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
-```
 
 ### initializeTransactionalContext(options): void
 

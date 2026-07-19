@@ -6,7 +6,7 @@ import {
   getTransactionalOptions,
   setHookInContext,
 } from '../common';
-import { StorageDriver } from '../storage/driver/interface';
+import type { AsyncLocalStorageDriver } from '../storage/driver/async-local-storage';
 
 export const getTransactionalContextHook = () => {
   const context = getTransactionalContext();
@@ -43,7 +43,7 @@ export const runAndTriggerHooks = async (hook: EventEmitter, cb: () => unknown) 
   }
 };
 
-export const createEventEmitterInNewContext = (context: StorageDriver) => {
+export const createEventEmitterInNewContext = (context: AsyncLocalStorageDriver) => {
   const options = getTransactionalOptions();
 
   const emitter = new EventEmitter();
@@ -51,7 +51,7 @@ export const createEventEmitterInNewContext = (context: StorageDriver) => {
   return emitter;
 };
 
-export const runInNewHookContext = async (context: StorageDriver, cb: () => unknown) => {
+export const runInNewHookContext = async (context: AsyncLocalStorageDriver, cb: () => unknown) => {
   const hook = createEventEmitterInNewContext(context);
 
   return await context.run(() => {

@@ -13,9 +13,6 @@ import { runInNewHookContext } from '../hooks';
 import { TransactionalError } from '../errors/transactional';
 
 export interface WrapInTransactionOptions {
-  /**
-   * For compatibility with `typeorm-transactional-cls-hooked` we use `connectionName`
-   */
   connectionName?: DataSourceName;
 
   propagation?: Propagation;
@@ -34,7 +31,7 @@ export const wrapInTransaction = <Fn extends (this: any, ...args: any[]) => Retu
     const context = getTransactionalContext();
     if (!context) {
       throw new Error(
-        'No CLS namespace defined in your app ... please call initializeTransactionalContext() before application start.',
+        'No transactional context defined in your app ... please call initializeTransactionalContext() before application start.',
       );
     }
 

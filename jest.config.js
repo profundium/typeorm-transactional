@@ -7,9 +7,7 @@ module.exports = {
     '^.+\\.tsx?$': [
       'ts-jest',
       {
-      tsconfig: {
-        target: 'ES6',
-      },
+        tsconfig: 'tsconfig.test.json',
       },
     ],
   },

@@ -7,9 +7,8 @@ import {
   TYPEORM_ENTITY_MANAGER_NAME,
   TYPEORM_HOOK_NAME,
 } from './constants';
-import { StorageDriver as StorageDriverEnum } from '../enums/storage-driver';
 import { TypeOrmUpdatedPatchError } from '../errors/typeorm-updated-patch';
-import { StorageDriver } from '../storage/driver/interface';
+import type { AsyncLocalStorageDriver } from '../storage/driver/async-local-storage';
 import { getDataSourceFromEntityManager, isDataSource } from '../utils';
 import { storage } from '../storage';
 
@@ -25,13 +24,6 @@ interface TypeormTransactionalOptions {
    * You can set this options to `0` or `Infinity` to indicate an unlimited number of listeners.
    */
   maxHookHandlers: number;
-
-  /**
-   * Controls storage driver used for providing persistency during the async request timespan.
-   * You can force any of the available drivers with this option.
-   * By default, the modern AsyncLocalStorage will be preferred, if it is supported by your runtime.
-   */
-  storageDriver: StorageDriverEnum;
 }
 
 /**
@@ -69,20 +61,22 @@ const dataSources = new Map<DataSourceName, DataSource>();
 const data: TypeormTransactionalData = {
   options: {
     maxHookHandlers: 10,
-    storageDriver: StorageDriverEnum.CLS_HOOKED,
   },
 };
 
 export const getTransactionalContext = () => storage.get();
 
-export const getEntityManagerByDataSourceName = (context: StorageDriver, name: DataSourceName) => {
+export const getEntityManagerByDataSourceName = (
+  context: AsyncLocalStorageDriver,
+  name: DataSourceName,
+) => {
   if (!dataSources.has(name)) return null;
 
-  return (context.get(TYPEORM_DATA_SOURCE_NAME_PREFIX + name) as EntityManager) || null;
+  return context.get<EntityManager>(TYPEORM_DATA_SOURCE_NAME_PREFIX + name) || null;
 };
 
 export const setEntityManagerByDataSourceName = (
-  context: StorageDriver,
+  context: AsyncLocalStorageDriver,
   name: DataSourceName,
   entityManager: EntityManager | null,
 ) => {
@@ -196,8 +190,7 @@ export const initializeTransactionalContext = (options?: Partial<TypeormTransact
 
   patchManager(Repository.prototype);
 
-  const { storageDriver } = getTransactionalOptions();
-  return storage.create(storageDriver);
+  return storage.create();
 };
 
 export const addTransactionalDataSource = (input: AddTransactionalDataSourceInput | DataSource) => {
@@ -226,8 +219,8 @@ export const getDataSourceByName = (name: DataSourceName) => dataSources.get(nam
 
 export const deleteDataSourceByName = (name: DataSourceName) => dataSources.delete(name);
 
-export const getHookInContext = (context: StorageDriver | undefined) =>
+export const getHookInContext = (context: AsyncLocalStorageDriver | undefined) =>
   context?.get(TYPEORM_HOOK_NAME) as EventEmitter | null;
 
-export const setHookInContext = (context: StorageDriver, emitter: EventEmitter | null) =>
+export const setHookInContext = (context: AsyncLocalStorageDriver, emitter: EventEmitter | null) =>
   context.set(TYPEORM_HOOK_NAME, emitter);

@@ -6,7 +6,7 @@ import { User } from './entities/User.entity';
 import { UserReaderService } from './services/user-reader.service';
 import { UserWriterService } from './services/user-writer.service';
 
-import { initializeTransactionalContext, addTransactionalDataSource, StorageDriver } from '../src';
+import { initializeTransactionalContext, addTransactionalDataSource } from '../src';
 
 describe('Integration with Nest.js', () => {
   let app: TestingModule;
@@ -17,12 +17,7 @@ describe('Integration with Nest.js', () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    const storageDriver =
-      process.env.TEST_STORAGE_DRIVER && process.env.TEST_STORAGE_DRIVER in StorageDriver
-        ? StorageDriver[process.env.TEST_STORAGE_DRIVER as keyof typeof StorageDriver]
-        : StorageDriver.CLS_HOOKED;
-
-    initializeTransactionalContext({ storageDriver });
+    initializeTransactionalContext();
 
     app = await Test.createTestingModule({
       imports: [
@@ -81,8 +76,8 @@ describe('Integration with Nest.js', () => {
     const readPost = await readerService.findUserByName(name);
     expect(readPost?.name).toBe(name);
 
-    expect(onTransactionCompleteSpy).toBeCalledTimes(1);
-    expect(onTransactionCompleteSpy).toBeCalledWith(true);
+    expect(onTransactionCompleteSpy).toHaveBeenCalledTimes(1);
+    expect(onTransactionCompleteSpy).toHaveBeenCalledWith(true);
   });
 
   it('should fail to create a user using service if error was thrown', async () => {
@@ -91,12 +86,12 @@ describe('Integration with Nest.js', () => {
 
     expect(() =>
       writerService.createUserAndThrow(name, onTransactionCompleteSpy),
-    ).rejects.toThrowError();
+    ).rejects.toThrow();
 
     const readPost = await readerService.findUserByName(name);
     expect(readPost).toBeNull();
 
-    expect(onTransactionCompleteSpy).toBeCalledTimes(1);
-    expect(onTransactionCompleteSpy).toBeCalledWith(false);
+    expect(onTransactionCompleteSpy).toHaveBeenCalledTimes(1);
+    expect(onTransactionCompleteSpy).toHaveBeenCalledWith(false);
   });
 });
