@@ -8,6 +8,8 @@ import {
 } from '../common';
 import type { AsyncLocalStorageDriver } from '../storage/driver/async-local-storage';
 
+type HookListener = (...args: unknown[]) => void;
+
 export const getTransactionalContextHook = () => {
   const context = getTransactionalContext();
 
@@ -19,16 +21,29 @@ export const getTransactionalContextHook = () => {
   return emitter;
 };
 
-export const runAndTriggerHooks = async (hook: EventEmitter, cb: () => unknown) => {
+export const runAndTriggerHooks = async (
+  hook: EventEmitter,
+  cb: () => unknown,
+  parentHook?: EventEmitter | null,
+) => {
   try {
     const result = await Promise.resolve(cb());
 
-    setImmediate(() => {
-      hook.emit('commit');
-
-      hook.emit('end', undefined);
+    if (parentHook) {
+      for (const event of hook.eventNames()) {
+        for (const listener of hook.listeners(event)) {
+          parentHook.once(event, listener as HookListener);
+        }
+      }
       hook.removeAllListeners();
-    });
+    } else {
+      setImmediate(() => {
+        hook.emit('commit');
+
+        hook.emit('end', undefined);
+        hook.removeAllListeners();
+      });
+    }
 
     return result;
   } catch (err) {
@@ -51,13 +66,17 @@ export const createEventEmitterInNewContext = (context: AsyncLocalStorageDriver)
   return emitter;
 };
 
-export const runInNewHookContext = async (context: AsyncLocalStorageDriver, cb: () => unknown) => {
+export const runInNewHookContext = async (
+  context: AsyncLocalStorageDriver,
+  cb: () => unknown,
+  parentHook?: EventEmitter | null,
+) => {
   const hook = createEventEmitterInNewContext(context);
 
   return await context.run(() => {
     setHookInContext(context, hook);
 
-    return runAndTriggerHooks(hook, cb);
+    return runAndTriggerHooks(hook, cb, parentHook);
   });
 };
 

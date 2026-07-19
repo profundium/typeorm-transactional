@@ -1,6 +1,6 @@
 {
   "name": "@profundium/typeorm-transactional",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A transactional method decorator for TypeORM that propagates transactions between repositories and service methods using AsyncLocalStorage.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

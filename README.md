@@ -19,6 +19,7 @@ See [Changelog](#CHANGELOG.md)
   - [Using Transactional Decorator](#using-transactional-decorator)
   - [Data Sources](#data-sources)
   - [Transaction Propagation](#transaction-propagation)
+    - [Nested savepoints](#nested-savepoints)
   - [Isolation Levels](#isolation-levels)
   - [Hooks](#hooks)
   - [Unit Test Mocking](#unit-test-mocking)
@@ -248,6 +249,36 @@ The following propagation options can be specified:
 - `REQUIRED` (default behaviour) - Support a current transaction, create a new one if none exists.
 - `REQUIRES_NEW` - Create a new transaction, and suspend the current transaction if one exists.
 - `SUPPORTS` - Support a current transaction, execute non-transactionally if none exists.
+
+### Nested savepoints
+
+`Propagation.NESTED` is the explicit opt-in for savepoint behavior. When an outer transaction
+exists, the nested callback uses the same TypeORM `QueryRunner`: success releases its savepoint,
+while failure rolls back only to that savepoint. Without an outer transaction, `NESTED` behaves
+like `REQUIRED` and starts a transaction.
+
+```typescript
+await runInTransaction(async () => {
+  await usersRepository.save(outerUser);
+
+  try {
+    await runInTransaction(() => usersRepository.save(optionalUser), {
+      propagation: Propagation.NESTED,
+    });
+  } catch {
+    // optionalUser was rolled back; outerUser can still be committed
+  }
+});
+```
+
+This differs from `REQUIRES_NEW`, which opens an independent transaction whose commit can survive
+an outer rollback. Hooks registered in a successful `NESTED` scope wait for the outer transaction's
+final commit or rollback; hooks in a failed scope receive that savepoint rollback once.
+
+TypeORM controls native savepoint names (for example, `typeorm_1`). Its public `QueryRunner` API
+does not expose portable custom naming, so this library does not provide a savepoint-name callback.
+Run nested scopes sequentially: parallel sibling `NESTED` calls on one transaction reject with
+`TransactionalError` before TypeORM's savepoint depth can be corrupted.
 
 ## Isolation Levels
 

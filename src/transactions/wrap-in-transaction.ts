@@ -3,6 +3,7 @@ import {
   DataSourceName,
   getDataSourceByName,
   getEntityManagerByDataSourceName,
+  getHookInContext,
   getTransactionalContext,
   setEntityManagerByDataSourceName,
 } from '../common';
@@ -11,6 +12,9 @@ import { IsolationLevel } from '../enums/isolation-level';
 import { Propagation } from '../enums/propagation';
 import { runInNewHookContext } from '../hooks';
 import { TransactionalError } from '../errors/transactional';
+
+const SAVEPOINT_OWNER_KEY_PREFIX = '@transactional/savepoint-owner/';
+const savepointOwners = new WeakMap<object, symbol>();
 
 export interface WrapInTransactionOptions {
   connectionName?: DataSourceName;
@@ -50,19 +54,19 @@ export const wrapInTransaction = <Fn extends (this: any, ...args: any[]) => Retu
     const runOriginal = () => fn.apply(this, args);
     const runWithNewHook = () => runInNewHookContext(context, runOriginal);
 
+    const transactionCallback = async (entityManager: EntityManager) => {
+      setEntityManagerByDataSourceName(context, connectionName, entityManager);
+
+      try {
+        const result = await runOriginal();
+
+        return result;
+      } finally {
+        setEntityManagerByDataSourceName(context, connectionName, null);
+      }
+    };
+
     const runWithNewTransaction = () => {
-      const transactionCallback = async (entityManager: EntityManager) => {
-        setEntityManagerByDataSourceName(context, connectionName, entityManager);
-
-        try {
-          const result = await runOriginal();
-
-          return result;
-        } finally {
-          setEntityManagerByDataSourceName(context, connectionName, null);
-        }
-      };
-
       if (isolationLevel) {
         return runInNewHookContext(context, () => {
           return dataSource.transaction(isolationLevel, transactionCallback);
@@ -73,6 +77,44 @@ export const wrapInTransaction = <Fn extends (this: any, ...args: any[]) => Retu
         });
       }
     };
+
+    const runWithNestedTransaction = async (currentTransaction: EntityManager) => {
+      const queryRunner = currentTransaction.queryRunner;
+      if (!queryRunner) {
+        throw new TransactionalError(
+          "No QueryRunner found for transaction marked with propagation 'NESTED'",
+        );
+      }
+
+      const ownerKey = SAVEPOINT_OWNER_KEY_PREFIX + connectionName;
+      const parentOwner = context.get<symbol>(ownerKey);
+      if (savepointOwners.get(queryRunner) !== parentOwner) {
+        throw new TransactionalError(
+          'Concurrent nested transactions are not supported on the same transaction',
+        );
+      }
+
+      const owner = Symbol();
+      savepointOwners.set(queryRunner, owner);
+      context.set(ownerKey, owner);
+
+      try {
+        return await runInNewHookContext(
+          context,
+          () => currentTransaction.transaction(transactionCallback),
+          getHookInContext(context),
+        );
+      } finally {
+        if (parentOwner) {
+          savepointOwners.set(queryRunner, parentOwner);
+        } else {
+          savepointOwners.delete(queryRunner);
+        }
+      }
+    };
+
+    const runWithNestedPropagation = (currentTransaction: EntityManager | null) =>
+      currentTransaction ? runWithNestedTransaction(currentTransaction) : runWithNewTransaction();
 
     return context.run(async () => {
       const currentTransaction = getEntityManagerByDataSourceName(context, connectionName);
@@ -87,7 +129,7 @@ export const wrapInTransaction = <Fn extends (this: any, ...args: any[]) => Retu
           return runOriginal();
 
         case Propagation.NESTED:
-          return runWithNewTransaction();
+          return runWithNestedPropagation(currentTransaction);
 
         case Propagation.NEVER:
           if (currentTransaction) {

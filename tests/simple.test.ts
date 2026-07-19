@@ -375,6 +375,243 @@ describe('Transactional', () => {
   });
 
   describe('Propagation', () => {
+    it('should support "NESTED" propagation without an active transaction', async () => {
+      const userRepository = new UserRepository(dataSource);
+      let transactionId: number | null = null;
+
+      await runInTransaction(
+        async () => {
+          transactionId = await getCurrentTransactionId(userRepository);
+          await userRepository.createUser('Nested John');
+        },
+        { propagation: Propagation.NESTED },
+      );
+
+      expect(transactionId).toBeTruthy();
+      await expect(userRepository.findUserByName('Nested John')).resolves.not.toBeNull();
+    });
+
+    it('should use a savepoint for "NESTED" propagation inside a transaction', async () => {
+      const userRepository = new UserRepository(dataSource);
+      const querySpy = jest.spyOn(dataSource.logger, 'logQuery');
+      let transactionId: number | null = null;
+      let transactionIdNested: number | null = null;
+      let transactionIdAfter: number | null = null;
+
+      await runInTransaction(async () => {
+        transactionId = await getCurrentTransactionId(userRepository);
+
+        await runInTransaction(
+          async () => {
+            transactionIdNested = await getCurrentTransactionId(userRepository);
+            await userRepository.createUser('Savepoint Bob');
+          },
+          { propagation: Propagation.NESTED },
+        );
+
+        transactionIdAfter = await getCurrentTransactionId(userRepository);
+      });
+
+      const queries = querySpy.mock.calls.map(([query]) => query);
+      querySpy.mockRestore();
+
+      expect(transactionId).toBeTruthy();
+      expect(transactionIdNested).toBe(transactionId);
+      expect(transactionIdAfter).toBe(transactionId);
+      expect(queries).toContain('SAVEPOINT typeorm_1');
+      expect(queries).toContain('RELEASE SAVEPOINT typeorm_1');
+    });
+
+    it('should rollback a failed "NESTED" scope to its savepoint', async () => {
+      const userRepository = new UserRepository(dataSource);
+      const querySpy = jest.spyOn(dataSource.logger, 'logQuery');
+
+      await runInTransaction(async () => {
+        await userRepository.createUser('Outer Before');
+
+        await expect(
+          runInTransaction(
+            async () => {
+              await userRepository.createUser('Nested Rollback');
+              throw new Error('Rollback savepoint');
+            },
+            { propagation: Propagation.NESTED },
+          ),
+        ).rejects.toThrow('Rollback savepoint');
+
+        await userRepository.createUser('Outer After');
+      });
+
+      const queries = querySpy.mock.calls.map(([query]) => query);
+      querySpy.mockRestore();
+
+      await expect(userRepository.findUserByName('Outer Before')).resolves.not.toBeNull();
+      await expect(userRepository.findUserByName('Outer After')).resolves.not.toBeNull();
+      await expect(userRepository.findUserByName('Nested Rollback')).resolves.toBeNull();
+      expect(queries).toContain('ROLLBACK TO SAVEPOINT typeorm_1');
+    });
+
+    it('should rollback successful "NESTED" work with its outer transaction', async () => {
+      const userRepository = new UserRepository(dataSource);
+
+      await expect(
+        runInTransaction(async () => {
+          await userRepository.createUser('Outer Rollback');
+          await runInTransaction(() => userRepository.createUser('Nested With Outer'), {
+            propagation: Propagation.NESTED,
+          });
+
+          throw new Error('Rollback outer transaction');
+        }),
+      ).rejects.toThrow('Rollback outer transaction');
+
+      await expect(userRepository.findUserByName('Outer Rollback')).resolves.toBeNull();
+      await expect(userRepository.findUserByName('Nested With Outer')).resolves.toBeNull();
+    });
+
+    it('should defer successful "NESTED" hooks until the outer transaction completes', async () => {
+      const commitSpy = jest.fn();
+
+      await runInTransaction(async () => {
+        await runInTransaction(
+          async () => {
+            runOnTransactionCommit(commitSpy);
+          },
+          { propagation: Propagation.NESTED },
+        );
+
+        await sleep(1);
+        expect(commitSpy).not.toHaveBeenCalled();
+      });
+
+      await sleep(1);
+      expect(commitSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should propagate successful "NESTED" hooks to an outer rollback', async () => {
+      const commitSpy = jest.fn();
+      const rollbackSpy = jest.fn();
+      const completeSpy = jest.fn();
+
+      await expect(
+        runInTransaction(async () => {
+          await runInTransaction(
+            async () => {
+              runOnTransactionCommit(commitSpy);
+              runOnTransactionRollback(rollbackSpy);
+              runOnTransactionComplete(completeSpy);
+            },
+            { propagation: Propagation.NESTED },
+          );
+
+          throw new Error('Rollback outer hooks');
+        }),
+      ).rejects.toThrow('Rollback outer hooks');
+
+      await sleep(1);
+      expect(commitSpy).not.toHaveBeenCalled();
+      expect(rollbackSpy).toHaveBeenCalledTimes(1);
+      expect(rollbackSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Rollback outer hooks' }),
+      );
+      expect(completeSpy).toHaveBeenCalledTimes(1);
+      expect(completeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Rollback outer hooks' }),
+      );
+    });
+
+    it('should complete failed "NESTED" hooks without retaining them in the outer scope', async () => {
+      const commitSpy = jest.fn();
+      const rollbackSpy = jest.fn();
+      const completeSpy = jest.fn();
+
+      await runInTransaction(async () => {
+        await expect(
+          runInTransaction(
+            async () => {
+              runOnTransactionCommit(commitSpy);
+              runOnTransactionRollback(rollbackSpy);
+              runOnTransactionComplete(completeSpy);
+              throw new Error('Rollback nested hooks');
+            },
+            { propagation: Propagation.NESTED },
+          ),
+        ).rejects.toThrow('Rollback nested hooks');
+
+        await sleep(1);
+        expect(commitSpy).not.toHaveBeenCalled();
+        expect(rollbackSpy).toHaveBeenCalledTimes(1);
+        expect(rollbackSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'Rollback nested hooks' }),
+        );
+        expect(completeSpy).toHaveBeenCalledTimes(1);
+        expect(completeSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'Rollback nested hooks' }),
+        );
+      });
+
+      await sleep(1);
+      expect(commitSpy).not.toHaveBeenCalled();
+      expect(rollbackSpy).toHaveBeenCalledTimes(1);
+      expect(completeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should support descendant "NESTED" savepoints', async () => {
+      const userRepository = new UserRepository(dataSource);
+      const transactionIds: Array<number | null> = [];
+
+      await runInTransaction(async () => {
+        transactionIds.push(await getCurrentTransactionId(userRepository));
+
+        await runInTransaction(
+          async () => {
+            transactionIds.push(await getCurrentTransactionId(userRepository));
+
+            await runInTransaction(
+              async () => {
+                transactionIds.push(await getCurrentTransactionId(userRepository));
+              },
+              { propagation: Propagation.NESTED },
+            );
+          },
+          { propagation: Propagation.NESTED },
+        );
+      });
+
+      expect(transactionIds[0]).toBeTruthy();
+      expect(new Set(transactionIds).size).toBe(1);
+    });
+
+    it('should reject concurrent sibling "NESTED" savepoints', async () => {
+      let releaseFirst!: () => void;
+      let markFirstReady!: () => void;
+      const firstCanFinish = new Promise<void>((resolve) => (releaseFirst = resolve));
+      const firstReady = new Promise<void>((resolve) => (markFirstReady = resolve));
+
+      await runInTransaction(async () => {
+        const first = runInTransaction(
+          async () => {
+            markFirstReady();
+            await firstCanFinish;
+          },
+          { propagation: Propagation.NESTED },
+        );
+
+        await firstReady;
+
+        const concurrent = runInTransaction(async () => undefined, {
+          propagation: Propagation.NESTED,
+        });
+        await expect(concurrent).rejects.toBeInstanceOf(TransactionalError);
+        await expect(concurrent).rejects.toThrow(
+          'Concurrent nested transactions are not supported',
+        );
+
+        releaseFirst();
+        await first;
+      });
+    });
+
     it('should support "REQUIRED" propagation', async () => {
       const userRepository = new UserRepository(dataSource);
 
@@ -475,6 +712,33 @@ describe('Transactional', () => {
         // We expect then the transaction to be the same as before
         expect(transactionId).toBe(transactionIdAfter);
       });
+    });
+
+    it('should commit "REQUIRES_NEW" independently from an outer rollback', async () => {
+      const userRepository = new UserRepository(dataSource);
+      let transactionId: number | null = null;
+      let transactionIdNested: number | null = null;
+
+      await expect(
+        runInTransaction(async () => {
+          transactionId = await getCurrentTransactionId(userRepository);
+
+          await runInTransaction(
+            async () => {
+              transactionIdNested = await getCurrentTransactionId(userRepository);
+              await userRepository.createUser('Independent Bob');
+            },
+            { propagation: Propagation.REQUIRES_NEW },
+          );
+
+          throw new Error('Rollback outer transaction');
+        }),
+      ).rejects.toThrow('Rollback outer transaction');
+
+      expect(transactionId).toBeTruthy();
+      expect(transactionIdNested).toBeTruthy();
+      expect(transactionId).not.toBe(transactionIdNested);
+      await expect(userRepository.findUserByName('Independent Bob')).resolves.not.toBeNull();
     });
 
     it('should support "NOT_SUPPORTED" propagation', async () => {

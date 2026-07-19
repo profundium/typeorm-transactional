@@ -1,3 +1,9 @@
+# 1.0.1
+
+- Fix: make `Propagation.NESTED` use TypeORM-native savepoints on the active transaction instead of opening an independent transaction.
+- Fix: defer successful nested hooks to the outer transaction outcome and resolve failed nested hooks at savepoint rollback.
+- Hardening: reject parallel sibling `NESTED` scopes on one transaction before they can corrupt TypeORM savepoint depth.
+
 # 1.0.0
 
 - Breaking: remove `cls-hooked`, the `StorageDriver` export, and the `storageDriver` initialization option. Transaction context now always uses Node.js `AsyncLocalStorage`.
