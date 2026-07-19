@@ -124,16 +124,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          changelog="$(awk -v heading="# $version" '
+            $0 == heading { found = 1; next }
+            found && /^# / { exit }
+            found { print }
+          ' CHANGELOG.md)"
+          if [[ -z "${changelog//[[:space:]]/}" ]]; then
+            echo "::error::No changelog entry found for $version"
+            exit 1
+          fi
+          release_notes="$(printf '<!-- changelog-from-repository -->\n## Changelog\n%s' "$changelog")"
+
           set +e
-          release_output="$(gh release view "$tag" --json tagName,targetCommitish,url 2>&1)"
+          release_output="$(gh release view "$tag" --json tagName,targetCommitish,url,body 2>&1)"
           release_status=$?
           set -e
 
           if [[ $release_status -eq 0 ]]; then
             [[ "$(node -p "JSON.parse(process.argv[1]).tagName" "$release_output")" == "$tag" ]]
-            printf '%s\n' "$release_output"
+            release_body="$(node -p "JSON.parse(process.argv[1]).body" "$release_output")"
+            if [[ "$release_body" != *'<!-- changelog-from-repository -->'* ]]; then
+              gh release edit "$tag" --notes "$release_notes"$'\n\n'"$release_body"
+            fi
           elif grep -Eq 'release not found|HTTP 404' <<<"$release_output"; then
-            gh release create "$tag" --verify-tag --generate-notes
+            gh release create "$tag" --verify-tag --generate-notes --notes "$release_notes"
           else
             printf '%s\n' "$release_output" >&2
             exit "$release_status"
