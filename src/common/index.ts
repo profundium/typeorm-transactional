@@ -10,10 +10,10 @@ import {
 import { StorageDriver as StorageDriverEnum } from '../enums/storage-driver';
 import { TypeOrmUpdatedPatchError } from '../errors/typeorm-updated-patch';
 import { StorageDriver } from '../storage/driver/interface';
-import { isDataSource } from '../utils';
+import { getDataSourceFromEntityManager, isDataSource } from '../utils';
 import { storage } from '../storage';
 
-export type DataSourceName = string | 'default';
+export type DataSourceName = string;
 
 /**
  * Options to adjust and manage this library
@@ -160,13 +160,12 @@ export const initializeTransactionalContext = (options?: Partial<TypeormTransact
     Object.defineProperty(repositoryType, 'manager', {
       configurable: true,
       get() {
-        return (
-          getEntityManagerInContext(
-            this[TYPEORM_ENTITY_MANAGER_NAME].connection[
-              TYPEORM_DATA_SOURCE_NAME
-            ] as DataSourceName,
-          ) || this[TYPEORM_ENTITY_MANAGER_NAME]
-        );
+        const entityManager = this[TYPEORM_ENTITY_MANAGER_NAME] as EntityManager;
+        const dataSource = getDataSourceFromEntityManager(entityManager) as DataSource & {
+          [TYPEORM_DATA_SOURCE_NAME]: DataSourceName;
+        };
+
+        return getEntityManagerInContext(dataSource[TYPEORM_DATA_SOURCE_NAME]) || entityManager;
       },
       set(manager: EntityManager | undefined) {
         this[TYPEORM_ENTITY_MANAGER_NAME] = manager;

@@ -2,7 +2,7 @@
   "compilerOptions": {
     "module": "commonjs",
     "moduleResolution": "node",
-    "lib": ["es5", "es6", "dom"],
+    "lib": ["es5", "es6", "dom", "esnext.disposable"],
     "declaration": true,
     "noImplicitAny": true,
     "removeComments": false,

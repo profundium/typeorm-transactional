@@ -20,10 +20,12 @@ import { extendUserRepository } from './repositories/extend-user-repository';
 
 import { sleep, getCurrentTransactionId } from './utils';
 
+const testDbPort = Number(process.env.TEST_DB_PORT ?? 5435);
+
 const dataSource: DataSource = new DataSource({
   type: 'postgres',
   host: 'localhost',
-  port: 5435,
+  port: testDbPort,
   username: 'postgres',
   password: 'postgres',
   database: 'test',

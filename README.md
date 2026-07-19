@@ -12,6 +12,7 @@ See [Changelog](#CHANGELOG.md)
 - [Typeorm Transactional](#typeorm-transactional)
   - [It's a fork of typeorm-transactional-cls-hooked for new versions of TypeORM.](#its-a-fork-of-typeorm-transactional-cls-hooked-for-new-versions-of-typeorm)
   - [Installation](#installation)
+    - [Compatibility](#compatibility)
   - [Initialization](#initialization)
   - [Usage](#usage)
   - [Using Transactional Decorator](#using-transactional-decorator)
@@ -51,6 +52,12 @@ yarn add typeorm reflect-metadata
 ```
 
 > **Note**: You will need to import `reflect-metadata` somewhere in the global place of your app - https://github.com/typeorm/typeorm#installation
+
+### Compatibility
+
+This library supports TypeORM `0.3.x` and `1.x`.
+
+TypeORM `1.x` requires Node.js `^20.19.0 || ^22.13.0 || >=24.11.0`; this requirement comes from TypeORM and does not change this library's own Node.js engine range. NestJS applications using TypeORM `1.x` also need `@nestjs/typeorm >=11.0.1`.
 
 ## Initialization
 

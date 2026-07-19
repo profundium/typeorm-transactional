@@ -21,3 +21,7 @@
 - Feature: add [Async Local Storage](https://nodejs.org/api/async_hooks.html#class-asynclocalstorage) support ([#39](https://github.com/Aliheym/typeorm-transactional/pull/39)).
 - Refactor: remove unnecessary patch ([#29](https://github.com/Aliheym/typeorm-transactional/pull/29)).
 - Refactor: improve the tests for all use cases.
+
+# Unreleased
+
+- Feature: add TypeORM `1.x` support while retaining TypeORM `0.3.x` compatibility ([#61](https://github.com/Aliheym/typeorm-transactional/issues/61)).
