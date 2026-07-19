@@ -6,7 +6,7 @@
   "types": "dist/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "https://github.com/profundium/typeorm-transactional"
+    "url": "git+https://github.com/profundium/typeorm-transactional.git"
   },
   "bugs": {
     "url": "https://github.com/profundium/typeorm-transactional/issues"
