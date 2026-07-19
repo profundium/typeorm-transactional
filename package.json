@@ -1,17 +1,31 @@
 {
-  "name": "typeorm-transactional",
-  "version": "0.5.0",
+  "name": "@profundium/typeorm-transactional",
+  "version": "0.6.0-rc.0",
   "description": "A Transactional Method Decorator for typeorm that uses cls-hooked to handle and propagate transactions between different repositories and service methods. Inpired by Spring Trasnactional Annotation and Sequelize CLS",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Aliheym/typeorm-transactional"
+    "url": "https://github.com/profundium/typeorm-transactional"
   },
+  "bugs": {
+    "url": "https://github.com/profundium/typeorm-transactional/issues"
+  },
+  "homepage": "https://github.com/profundium/typeorm-transactional#readme",
   "author": {
-    "name": "Ohad David",
-    "email": "ohad.david@gmail.com"
+    "name": "Profundium",
+    "url": "https://github.com/profundium"
   },
+  "contributors": [
+    {
+      "name": "Ohad David",
+      "email": "ohad.david@gmail.com"
+    },
+    {
+      "name": "Aliheym",
+      "url": "https://github.com/Aliheym"
+    }
+  ],
   "readmeFilename": "README.md",
   "keywords": [
     "typescript",
@@ -33,6 +47,7 @@
     "fix:lint": "npm run check:lint --fix",
     "fix": "npm run fix:lint && npm run fix:format",
     "build": "npm run clean && tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "setup-test-db": "npm run teardown-test-db; docker compose -f tests/docker-compose.yaml up -d --wait",
     "teardown-test-db": "docker compose -f tests/docker-compose.yaml down --remove-orphans -v",
     "test": "npm run setup-test-db && jest"
@@ -70,5 +85,13 @@
   },
   "engines": {
     "node": ">=12.0.0"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
   }
 }
