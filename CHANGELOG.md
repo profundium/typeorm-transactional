@@ -22,6 +22,6 @@
 - Refactor: remove unnecessary patch ([#29](https://github.com/Aliheym/typeorm-transactional/pull/29)).
 - Refactor: improve the tests for all use cases.
 
-# 0.6.0-rc.0
+# 0.6.0
 
 - Feature: add TypeORM `1.x` support while retaining TypeORM `0.3.x` compatibility ([#61](https://github.com/Aliheym/typeorm-transactional/issues/61)).
